@@ -9,20 +9,18 @@
 
   @if (!distributionStarted()) {
     <div class="player-total">{{ playerCount() }} joueurs</div>
-  } @else {
+  } @else if (!distributionComplete()) {
     <section class="distribution" aria-live="polite">
       <h2>Joueur n°{{ nextPlayerNumber() }}, choisis ta carte !</h2>
       <p>Le téléphone passe entre les mains des joueurs. Choisis une carte pour découvrir ton rôle.</p>
-      @if (!distributionComplete()) {
-        <div class="card-grid" aria-label="Cartes disponibles">
-          @for (card of cards(); track card.index) {
-            <button type="button" class="hidden-card" (click)="chooseCard(card.index)"
-              [attr.aria-label]="'Choisir une carte, numéro ' + (card.index + 1)">
-              <span aria-hidden="true">✦</span>
-            </button>
-          }
-        </div>
-      }
+      <div class="card-grid" aria-label="Cartes disponibles">
+        @for (card of cards(); track card.index) {
+          <button type="button" class="hidden-card" (click)="chooseCard(card.index)"
+            [attr.aria-label]="'Choisir une carte, numéro ' + (card.index + 1)">
+            <span aria-hidden="true">✦</span>
+          </button>
+        }
+      </div>
     </section>
   }
 

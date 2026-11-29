@@ -20,7 +20,7 @@ export class GameSetup {
   readonly reserveCards = signal<Role[]>([]);
   readonly compositionNotes = signal<string[]>([]);
   readonly style = signal<CompositionStyle>(this.session.compositionStyle());
-  readonly compositionChosen = signal(this.session.compositionChosen());
+  readonly compositionChosen = this.session.compositionChosen;
 
   readonly roleCounts = computed(() => {
     const counts = new Map<string, { role: Role; count: number }>();
@@ -68,14 +68,10 @@ export class GameSetup {
     this.reserveCards.set(result.reserveCards);
     this.compositionNotes.set(result.notes);
     this.session.setDraft(this.playerCount(), result.roles, result.reserveCards, this.style(), result.notes);
-    this.compositionChosen.set(false);
   }
 
   chooseComposition(): void {
-    this.compositionChosen.set(true);
-    this.session.setDraft(this.playerCount(), this.composition(), this.reserveCards(), this.style(), this.compositionNotes());
     this.session.chooseDraft();
-    this.compositionChosen.set(true);
   }
 
 }

@@ -1,5 +1,6 @@
 import { Injectable, signal } from '@angular/core';
 import { Role, RoleTeam } from '../../models /role.model';
+import { createThiefReserve } from './composition-engine';
 
 export function interleaveRolesByTeam(roles: Role[], random: () => number = Math.random): Role[] {
   const teams: RoleTeam[] = ['village', 'loup', 'ambigu', 'solitaire'];
@@ -41,6 +42,10 @@ export class GameSession {
   readonly compositionNotes = signal<string[]>([]);
   readonly compositionChosen = signal(false);
   readonly playerAssignments = signal<Array<{ name: string; role: Role; cardIndex: number }>>([]);
+  private readonly startedDistribution = signal(false);
+  readonly distributionStarted = this.startedDistribution.asReadonly();
+  private readonly manualComposition = signal(false);
+  readonly isManualComposition = this.manualComposition.asReadonly();
 
   setDraft(
     playerCount: number,
@@ -56,15 +61,33 @@ export class GameSession {
     this.compositionNotes.set([...notes]);
     this.compositionChosen.set(false);
     this.playerAssignments.set([]);
+    this.startedDistribution.set(false);
+    this.manualComposition.set(false);
+  }
+
+  chooseManualComposition(roles: Role[]): void {
+    if (this.distributionStarted() && this.isManualComposition() && this.hasSameRoles(roles)) return;
+    const reserveCards = roles.some((role) => role.id === 'voleur') ? createThiefReserve() : [];
+    this.setDraft(this.playerCount(), roles, reserveCards, this.compositionStyle(), []);
+    this.manualComposition.set(true);
+    this.chooseDraft();
+  }
+
+  private hasSameRoles(roles: Role[]): boolean {
+    const current = this.roles().map(({ id }) => id).sort();
+    const selected = roles.map(({ id }) => id).sort();
+    return current.length === selected.length && current.every((id, index) => id === selected[index]);
   }
 
   chooseDraft(): void {
     this.compositionChosen.set(true);
   }
 
-  setDistributionOrder(roles: Role[]): void {
-    this.roles.set([...roles]);
+  startDistribution(): void {
+    if (this.distributionStarted() || !this.roles().length) return;
+    this.roles.set(interleaveRolesByTeam(this.roles()));
     this.playerAssignments.set([]);
+    this.startedDistribution.set(true);
   }
 
   setPlayerAssignments(assignments: Array<{ name: string; role: Role; cardIndex: number }>): void {

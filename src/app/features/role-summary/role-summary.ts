@@ -1,7 +1,7 @@
 import { Component, computed, ElementRef, inject, signal } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { Role, RoleTeam } from '../../models /role.model';
-import { GameSession, interleaveRolesByTeam } from '../game-setup/game-session';
+import { GameSession } from '../game-setup/game-session';
 
 interface TeamSection {
   key: RoleTeam;
@@ -20,7 +20,7 @@ export class RoleSummary {
   private readonly router = inject(Router);
   private readonly session = inject(GameSession);
   readonly playerCount = this.session.playerCount;
-  readonly distributionStarted = signal(false);
+  readonly distributionStarted = this.session.distributionStarted;
   readonly showPlayerRoles = signal(false);
   readonly selectedCard = signal<number | null>(null);
   readonly playerName = signal('');
@@ -59,8 +59,7 @@ export class RoleSummary {
   }
 
   continue(): void {
-    this.session.setDistributionOrder(interleaveRolesByTeam(this.session.roles()));
-    this.distributionStarted.set(true);
+    this.session.startDistribution();
     const screen = this.host.nativeElement.querySelector('.summary-screen') as HTMLElement | null;
     if (screen && typeof screen.scrollTo === 'function') screen.scrollTo({ top: 0 });
   }

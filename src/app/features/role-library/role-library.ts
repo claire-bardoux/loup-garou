@@ -27,7 +27,14 @@ export class RoleLibrary {
   search = signal('');
 
   selectedFilter = signal<Filter>('tous');
-  readonly selectedRoles = signal<Record<string, number>>({});
+  readonly selectedRoles = signal(
+    this.cameFromGameSetup && this.session.isManualComposition()
+      ? this.session.roles().reduce<Record<string, number>>((counts, role) => {
+          counts[role.id] = (counts[role.id] ?? 0) + 1;
+          return counts;
+        }, {})
+      : {},
+  );
   readonly selectedRoleCount = computed(() => Object.values(this.selectedRoles()).reduce((sum, count) => sum + count, 0));
   readonly remainingRoles = computed(() => this.session.playerCount() - this.selectedRoleCount());
 
@@ -100,8 +107,7 @@ export class RoleLibrary {
       const role = this.roles.find((item) => item.id === id);
       return role ? Array.from({ length: count }, () => role) : [];
     });
-    this.session.setDraft(this.session.playerCount(), roles, [], this.session.compositionStyle(), []);
-    this.session.chooseDraft();
+    this.session.chooseManualComposition(roles);
     void this.router.navigate(['/role-summary']);
   }
 }

@@ -49,6 +49,52 @@ test('configuration, résumé et distribution des rôles', async ({ page }) => {
   }
 });
 
+test('le résumé reprend la distribution après un retour au paramétrage', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.goto('/game-setup');
+  for (let player = 13; player > 5; player -= 1) {
+    await page.getByRole('button', { name: 'Retirer un joueur' }).click();
+  }
+  await page.getByLabel('Niveau de jeu').selectOption('decouverte');
+  await page.getByRole('link', { name: 'Choisir cette composition' }).click();
+  await page.getByRole('button', { name: 'Suivant' }).click();
+  await page.getByRole('button', { name: 'Choisir une carte, numéro 2', exact: true }).click();
+  await page.getByLabel('Nom du joueur').fill('Camille');
+  await page.getByRole('button', { name: 'Découvrir le rôle' }).click();
+  const reveal = page.getByRole('dialog', { name: 'Camille, tu es' });
+  const camilleRole = await reveal.getByRole('heading', { level: 3 }).innerText();
+  await page.getByRole('button', { name: 'Passer au joueur suivant' }).click();
+
+  const cards = page.getByRole('button', { name: /Choisir une carte, numéro/ });
+  await expect(cards).toHaveCount(4);
+  const remainingLabels = await cards.evaluateAll((buttons) =>
+    buttons.map((button) => button.getAttribute('aria-label')),
+  );
+  const nextPlayer = page.getByRole('heading', { name: 'Joueur n°2, choisis ta carte !' });
+
+  await page.goBack();
+  await expect(page).toHaveURL('/game-setup');
+  await page.goForward();
+  await expect(nextPlayer).toBeVisible();
+  await page.getByRole('link', { name: 'Retour au paramétrage' }).click();
+  await page.getByRole('link', { name: 'Continuer avec cette composition' }).click();
+  await expect(nextPlayer).toBeVisible();
+  await expect(cards).toHaveCount(4);
+  expect(await cards.evaluateAll((buttons) => buttons.map((button) => button.getAttribute('aria-label'))))
+    .toEqual(remainingLabels);
+
+  for (let player = 2; player <= 5; player += 1) {
+    await cards.first().click();
+    await page.getByLabel('Nom du joueur').fill(`Joueur ${player}`);
+    await page.getByRole('button', { name: 'Découvrir le rôle' }).click();
+    await page.getByRole('button', { name: player < 5 ? 'Passer au joueur suivant' : 'Terminer' }).click();
+  }
+  await page.getByRole('button', { name: 'Voir la liste des rôles par joueur' }).click();
+  const roster = page.getByRole('dialog', { name: 'Rôles par joueur' });
+  const camille = roster.getByRole('listitem').filter({ has: page.getByText('Camille', { exact: true }) });
+  await expect(camille.getByText(camilleRole, { exact: true })).toBeVisible();
+});
+
 test('une composition manuelle de 16 joueurs affiche toutes les cartes après Suivant', async ({ page }) => {
   await page.goto('/game-setup');
   for (let player = 13; player < 16; player += 1) {
@@ -78,6 +124,47 @@ test('une composition manuelle de 16 joueurs affiche toutes les cartes après Su
   await expect(firstCard).toBeInViewport();
   await firstCard.click();
   await expect(page.getByRole('dialog', { name: 'Nouveau joueur' })).toBeVisible();
+});
+
+test('le Voleur d’une composition manuelle échange sa carte dès la première nuit', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.goto('/game-setup');
+  for (let player = 13; player > 5; player -= 1) {
+    await page.getByRole('button', { name: 'Retirer un joueur' }).click();
+  }
+  await page.getByRole('link', { name: 'Créer ma composition' }).click();
+  await page.getByRole('button', { name: 'Ajouter un Voleur', exact: true }).click();
+  await page.getByRole('button', { name: 'Ajouter un Loup-Garou', exact: true }).click();
+  for (let card = 0; card < 3; card += 1) {
+    await page.getByRole('button', { name: 'Ajouter un Simple villageois', exact: true }).click();
+  }
+  await page.getByRole('button', { name: 'Valider la composition' }).click();
+  await page.getByRole('button', { name: 'Suivant' }).click();
+
+  const cards = page.getByRole('button', { name: /Choisir une carte, numéro/ });
+  await expect(cards).toHaveCount(5);
+  for (let player = 1; player <= 5; player += 1) {
+    await cards.first().click();
+    await page.getByLabel('Nom du joueur').fill(`Joueur ${player}`);
+    await page.getByRole('button', { name: 'Découvrir le rôle' }).click();
+    await page.getByRole('button', { name: player < 5 ? 'Passer au joueur suivant' : 'Terminer' }).click();
+  }
+
+  await page.getByRole('button', { name: 'Démarrer la partie' }).click();
+  await page.getByRole('button', { name: 'Commencer la nuit n°1' }).click();
+  await page.getByRole('button', { name: /Voleur/ }).click();
+  const call = page.getByRole('dialog', { name: 'Voleur est appelé' });
+  const reserve = call.locator('.reserve-role-list').getByRole('button');
+  await expect(reserve).toHaveText(['Simple villageois', 'Simple villageois']);
+  const thiefName = await call.locator('.actor-name').innerText();
+  await reserve.first().click();
+  await call.getByRole('button', { name: 'Choisir ce rôle' }).click();
+  await expect(call).toBeHidden();
+
+  await page.getByRole('button', { name: 'Voir tous les rôles' }).click();
+  const roster = page.getByRole('dialog', { name: 'Rôles de la partie' });
+  const thief = roster.getByRole('article').filter({ has: page.getByText(thiefName, { exact: true }) });
+  await expect(thief.getByText('Simple villageois', { exact: true })).toBeVisible();
 });
 
 test('le paramétrage occupe tout l’écran sur iPad mini', async ({ page }) => {
