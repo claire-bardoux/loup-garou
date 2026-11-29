@@ -5,3 +5,7 @@ html {
   background-repeat: no-repeat;
   min-height: 100vh;
 }
+
+app-root:has(app-game-setup) > app-header {
+  display: none;
+}

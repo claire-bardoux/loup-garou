@@ -80,6 +80,21 @@ test('une composition manuelle de 16 joueurs affiche toutes les cartes après Su
   await expect(page.getByRole('dialog', { name: 'Nouveau joueur' })).toBeVisible();
 });
 
+test('le paramétrage occupe tout l’écran sur iPad mini', async ({ page }) => {
+  await page.setViewportSize({ width: 768, height: 1024 });
+  await page.goto('/game-setup');
+
+  const setup = page.locator('app-game-setup');
+  await expect(setup).toHaveCSS('width', '768px');
+  await expect(setup).toHaveCSS('height', '1024px');
+  await expect(setup).toHaveCSS('background-image', /background\.png/);
+  await expect(setup.locator('.setup-screen')).toHaveCSS('background-image', 'none');
+  await expect(page.locator('app-header')).toBeHidden();
+
+  await page.getByRole('link', { name: 'Retour à l’accueil' }).click();
+  await expect(page).toHaveURL('/');
+});
+
 test('la page reste dans la largeur sur mobile', async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 812 });
   for (const route of ['/', '/game-setup', '/role-library', '/game-play']) {

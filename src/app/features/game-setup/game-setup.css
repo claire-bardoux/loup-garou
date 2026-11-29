@@ -4,6 +4,10 @@
   inset: 0;
   display: block;
   color: #f5e8ca;
+  background-color: #100d0b;
+  background-image: linear-gradient(180deg, rgb(8 10 10 / 48%), rgb(8 9 9 / 34%) 48%, #100d0b 100%), url('/assets/images/background.png');
+  background-position: center;
+  background-size: cover;
 }
 
 .setup-screen,
@@ -21,11 +25,6 @@
   margin: 0 auto;
   padding: max(20px, env(safe-area-inset-top)) 36px max(24px, env(safe-area-inset-bottom));
   overflow-y: auto;
-  background-color: #100d0b;
-  background-image: linear-gradient(180deg, rgb(8 10 10 / 48%), rgb(8 9 9 / 34%) 48%, #100d0b 100%), url('/assets/images/background.png');
-  background-position: center;
-  background-size: cover;
-  box-shadow: 0 0 70px rgb(0 0 0 / 50%);
 }
 
 .setup-header {
@@ -174,8 +173,6 @@
 @media (min-width: 900px) {
   :host {
     background-image: linear-gradient(90deg, rgb(10 8 7 / 88%), rgb(10 8 7 / 45%) 48%, rgb(10 8 7 / 88%)), url('/assets/images/background.png');
-    background-position: center;
-    background-size: cover;
   }
 
   .setup-screen {
@@ -188,8 +185,6 @@
     column-gap: clamp(32px, 5vw, 84px);
     row-gap: 28px;
     padding: 34px clamp(36px, 6vw, 96px) 40px;
-    background: transparent;
-    box-shadow: none;
   }
 
   .setup-header { grid-column: 1 / -1; }
