@@ -1,3 +1,5 @@
+import { Location } from '@angular/common';
+import { provideLocationMocks } from '@angular/common/testing';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { describe, expect, it } from 'vitest';
@@ -6,7 +8,7 @@ import { GameSession } from '../game-setup/game-session';
 import { GamePlay } from './game-play';
 
 describe('GamePlay', () => {
-  function createGameFixture(roleIds: string[], reserveRoleIds: string[] = []) {
+  function createGameFixture(roleIds: string[], reserveRoleIds: string[] = [], nightNumber?: number) {
     const session = TestBed.inject(GameSession);
     const assignments = roleIds.map((id, cardIndex) => ({
       name: `Joueur ${cardIndex + 1}`,
@@ -16,12 +18,12 @@ describe('GamePlay', () => {
     session.setDraft(assignments.length, assignments.map(({ role }) => role), reserveRoleIds.map((id) => ROLES.find((role) => role.id === id)!));
     session.setPlayerAssignments(assignments);
     const fixture = TestBed.createComponent(GamePlay);
-    fixture.componentInstance.nightNumber.set(2);
+    if (nightNumber !== undefined) fixture.componentInstance.nightNumber.set(nightNumber);
     return fixture;
   }
 
   function createGame(roleIds: string[], reserveRoleIds: string[] = []): GamePlay {
-    return createGameFixture(roleIds, reserveRoleIds).componentInstance;
+    return createGameFixture(roleIds, reserveRoleIds, 2).componentInstance;
   }
 
   function voteFor(game: GamePlay, target: string): void {
@@ -30,9 +32,114 @@ describe('GamePlay', () => {
     game.finishVillageVote();
   }
 
+  it('retrouve le tir du Chasseur et son état avant de rejouer la résolution', () => {
+    TestBed.configureTestingModule({ providers: [provideRouter([]), provideLocationMocks()] });
+    const location = TestBed.inject(Location);
+    const game = createGame(['loup-garou', 'chasseur', ...Array(4).fill('simple-villageois')]);
+
+    voteFor(game, 'Joueur 2');
+    expect(game.phase()).toBe('hunter-shot');
+    game.shootWithHunter('Joueur 1');
+    expect(game.phase()).toBe('finished');
+
+    game.goBack();
+    expect(game.phase()).toBe('hunter-shot');
+    expect(game.pendingHunter()).toBe('Joueur 2');
+    expect(game.deadNames()).toEqual(['Joueur 2']);
+    expect(game.hunterUsed()).toEqual([]);
+    expect(game.winnerMessage()).toBe('');
+
+    location.back();
+    expect(game.phase()).toBe('vote');
+    expect(game.villageBallots()).toBe(6);
+    expect(game.villageVotes()).toEqual({ 'Joueur 2': 6 });
+    expect(game.deadNames()).toEqual([]);
+
+    location.forward();
+    expect(game.phase()).toBe('hunter-shot');
+    game.shootWithHunter('Joueur 3');
+    expect(game.phase()).toBe('result');
+    expect(game.deadNames()).toEqual(['Joueur 2', 'Joueur 3']);
+    location.forward();
+    expect(game.phase()).toBe('result');
+  });
+
+  it('masque la révélation de la Voyante avec le retour et conserve la possibilité de valider', () => {
+    TestBed.configureTestingModule({ providers: [provideRouter([]), provideLocationMocks()] });
+    const game = createGame(['voyante', 'loup-garou', 'simple-villageois']);
+
+    game.startNight();
+    game.openCall('voyante');
+    game.toggleTarget('Joueur 2');
+    game.showSelectedRole();
+    expect(game.revealedPlayerRole()?.name).toBe('Joueur 2');
+
+    game.goBack();
+    expect(game.revealedPlayerRole()).toBeNull();
+    expect(game.currentCall()?.id).toBe('voyante');
+    expect(game.selectedTargets()).toEqual(['Joueur 2']);
+    expect(game.roleHasBeenRevealed()).toBe(true);
+    game.confirmCall();
+
+    game.goBack();
+    expect(game.currentCall()?.id).toBe('voyante');
+    expect(game.revealedPlayerRole()).toBeNull();
+    expect(game.calledIds()).toEqual([]);
+  });
+
+  it('reprend une résolution nocturne interrompue par une actualisation', () => {
+    TestBed.configureTestingModule({ providers: [provideRouter([]), provideLocationMocks()] });
+    const fixture = createGameFixture(['loup-garou', 'chasseur', ...Array(4).fill('simple-villageois')], [], 2);
+    const game = fixture.componentInstance;
+    game.startNight();
+    game.openCall('loups');
+    game.toggleTarget('Joueur 2');
+    game.confirmCall();
+    game.goToMorning();
+    expect(game.phase()).toBe('hunter-shot');
+
+    window.dispatchEvent(new Event('pagehide'));
+    fixture.destroy();
+    TestBed.inject(GameSession).setDraft(13, []);
+
+    const resumed = TestBed.createComponent(GamePlay).componentInstance;
+    expect(resumed.assignments()).toHaveLength(6);
+    expect(resumed.nightNumber()).toBe(2);
+    expect(resumed.phase()).toBe('hunter-shot');
+    expect(resumed.pendingHunter()).toBe('Joueur 2');
+    expect(resumed.deadNames()).toEqual(['Joueur 2']);
+
+    resumed.shootWithHunter('Joueur 3');
+    expect(resumed.phase()).toBe('morning');
+    expect(resumed.deadNames()).toEqual(['Joueur 2', 'Joueur 3']);
+    resumed.goBack();
+    expect(resumed.pendingHunter()).toBe('Joueur 2');
+    expect(resumed.deadNames()).toEqual(['Joueur 2']);
+  });
+
+  it('garde les étapes les plus anciennes accessibles au MJ après une reprise depuis l’accueil', () => {
+    TestBed.configureTestingModule({ providers: [provideRouter([]), provideLocationMocks()] });
+    const fixture = createGameFixture(['loup-garou', ...Array(4).fill('simple-villageois')], [], 2);
+    for (let step = 0; step < 25; step += 1) fixture.componentInstance.beginNextNight();
+    window.dispatchEvent(new Event('pagehide'));
+    fixture.destroy();
+    TestBed.inject(GameSession).setDraft(13, []);
+
+    const location = TestBed.inject(Location);
+    location.go('/');
+    location.go('/game-play', '', { resumeGame: true });
+    const resumed = TestBed.createComponent(GamePlay).componentInstance;
+    expect(resumed.nightNumber()).toBe(27);
+
+    for (let night = 26; night >= 2; night -= 1) {
+      resumed.goBack();
+      expect(resumed.nightNumber()).toBe(night);
+    }
+  });
+
   it('affiche le titre au pluriel et la carte du loup-garou pour l’appel collectif', async () => {
     await TestBed.configureTestingModule({ imports: [GamePlay], providers: [provideRouter([])] }).compileComponents();
-    const fixture = createGameFixture(['loup-garou-blanc', 'simple-villageois', 'loup-garou']);
+    const fixture = createGameFixture(['loup-garou-blanc', 'simple-villageois', 'loup-garou'], [], 2);
     const game = fixture.componentInstance;
 
     game.openCall('loups');
@@ -78,72 +185,142 @@ describe('GamePlay', () => {
     expect(game.aliveNames()).not.toContain('Joueur 5');
   });
 
-  it('empêche toute mort pendant la première nuit et le premier vote, puis reprend à la deuxième nuit', async () => {
-    await TestBed.configureTestingModule({ imports: [GamePlay], providers: [provideRouter([])] }).compileComponents();
-    const game = createGame(['loup-garou', 'loup-garou', 'sorciere', 'voyante', ...Array(5).fill('simple-villageois')]);
-    game.nightNumber.set(1);
+  it('applique les pouvoirs, les morts et le vote dès la première manche', () => {
+    TestBed.configureTestingModule({ providers: [provideRouter([])] });
+    const game = createGameFixture([
+      'loup-garou', 'grand-mechant-loup', 'sorciere', ...Array(6).fill('simple-villageois'),
+    ]).componentInstance;
 
+    expect(game.nightNumber()).toBe(1);
     game.startNight();
     game.openCall('loups');
+    expect(game.currentCall()).toMatchObject({ action: 'wolves', targets: 1 });
     game.toggleTarget('Joueur 5');
     game.confirmCall();
-    game.openCall('sorciere');
-    game.enterWitchKillMode();
+
+    game.openCall('grand-mechant-loup');
+    expect(game.targetNames()).not.toContain('Joueur 5');
+    expect(game.targetNames()).not.toContain('Joueur 1');
     game.toggleTarget('Joueur 6');
     game.confirmCall();
-    game.calledIds.set(game.calls().map((call) => call.id));
+
+    game.openCall('sorciere');
+    game.markVictimSaved();
+    game.enterWitchKillMode();
+    game.toggleTarget('Joueur 7');
+    game.confirmCall();
     game.goToMorning();
 
-    expect(game.dayDeaths()).toEqual([]);
-    expect(game.aliveNames()).toHaveLength(9);
-    voteFor(game, 'Joueur 7');
-    expect(game.aliveNames()).toHaveLength(9);
-    expect(game.phase()).toBe('result');
-    expect(game.resultMessage()).toContain('Première manche sans élimination');
+    expect(game.phase()).toBe('morning');
+    expect(game.dayDeaths()).toEqual(['Joueur 6', 'Joueur 7']);
+    expect(game.deadNames()).toEqual(['Joueur 6', 'Joueur 7']);
+    expect(game.aliveNames()).toContain('Joueur 5');
 
+    voteFor(game, 'Joueur 8');
+    expect(game.phase()).toBe('result');
+    expect(game.deadNames()).toEqual(['Joueur 6', 'Joueur 7', 'Joueur 8']);
+    expect(game.villageBallots()).toBe(7);
     game.beginNextNight();
     expect(game.nightNumber()).toBe(2);
+    expect(game.dayDeaths()).toEqual([]);
+  });
+
+  it('rouvre le choix de la victime dans une ancienne première nuit reprise après la reconnaissance', () => {
+    TestBed.configureTestingModule({ providers: [provideRouter([])] });
+    const game = createGameFixture(['loup-garou', ...Array(4).fill('simple-villageois')])
+      .componentInstance;
+    game.startNight();
+    game.calledIds.set(['loups']);
+
+    expect(game.remainingCalls().map(({ id }) => id)).toEqual(['loups']);
+    game.openCall('loups');
+    game.toggleTarget('Joueur 2');
+    game.confirmCall();
+    expect(game.remainingCalls()).toEqual([]);
+    expect(game.calledIds()).toEqual(['loups']);
+  });
+
+  it('laisse les loups passer s’ils ne se mettent pas d’accord, puis ouvre le premier vote', () => {
+    TestBed.configureTestingModule({ providers: [provideRouter([])] });
+    const game = createGameFixture(['loup-garou', ...Array(4).fill('simple-villageois')])
+      .componentInstance;
+    game.startNight();
+    game.openCall('loups');
+    game.skipWolfVictim();
+    expect(game.remainingCalls()).toEqual([]);
+    game.goToMorning();
+    expect(game.dayDeaths()).toEqual([]);
+
+    voteFor(game, 'Joueur 2');
+    expect(game.deadNames()).toEqual(['Joueur 2']);
+    expect(game.phase()).toBe('result');
+  });
+
+  it('laisse le village voter à égalité numérique avec les loups au premier réveil', () => {
+    TestBed.configureTestingModule({ providers: [provideRouter([])] });
+    const game = createGameFixture(['loup-garou', 'loup-garou', ...Array(3).fill('simple-villageois')])
+      .componentInstance;
+    game.startNight();
+    game.openCall('loups');
+    game.toggleTarget('Joueur 3');
+    game.confirmCall();
+    game.goToMorning();
+
+    expect(game.phase()).toBe('morning');
+    expect(game.aliveNames()).toHaveLength(4);
+    voteFor(game, 'Joueur 4');
+    expect(game.phase()).toBe('result');
+
+    game.beginNextNight();
     game.startNight();
     game.openCall('loups');
     game.toggleTarget('Joueur 5');
     game.confirmCall();
-    game.calledIds.set(game.calls().map((call) => call.id));
     game.goToMorning();
-    expect(game.aliveNames()).not.toContain('Joueur 5');
+    expect(game.phase()).toBe('finished');
+    expect(game.winnerMessage()).toContain('dernier villageois');
   });
 
-  it('garde le pouvoir de l’Ange après le vote protégé et lui permet de gagner à la manche suivante', async () => {
-    await TestBed.configureTestingModule({ imports: [GamePlay], providers: [provideRouter([])] }).compileComponents();
-    const game = createGame(['ange', 'loup-garou', 'loup-garou', ...Array(5).fill('simple-villageois')]);
-    game.nightNumber.set(1);
+  it('lance un vote d’ouverture et fait gagner l’Ange s’il y est éliminé', () => {
+    TestBed.configureTestingModule({ providers: [provideRouter([])] });
+    const game = createGameFixture(['ange', 'loup-garou', ...Array(4).fill('simple-villageois')])
+      .componentInstance;
 
-    voteFor(game, 'Joueur 1');
-
-    expect(game.aliveNames()).toContain('Joueur 1');
-    expect(game.roleFor('Joueur 1').id).toBe('ange');
-    expect(game.firstVillageVoteDone()).toBe(false);
-
-    game.beginNextNight();
+    expect(game.phase()).toBe('morning');
+    expect(game.openingDebate()).toBe(true);
     voteFor(game, 'Joueur 1');
 
     expect(game.phase()).toBe('finished');
     expect(game.winnerMessage()).toContain('L’Ange remporte la partie');
   });
 
-  it('fait gagner l’Ange si les loups le tuent lors du premier tour avec des morts', async () => {
-    await TestBed.configureTestingModule({ imports: [GamePlay], providers: [provideRouter([])] }).compileComponents();
-    const game = createGame(['ange', 'loup-garou', 'loup-garou', ...Array(5).fill('simple-villageois')]);
-    game.nightNumber.set(2);
-    game.startNight();
-    game.openCall('loups');
-    game.toggleTarget('Joueur 1');
-    game.confirmCall();
-    game.calledIds.set(game.calls().map((call) => call.id));
-    game.goToMorning();
+  it.each(['Joueur 1', 'Joueur 4'])(
+    'résout la première nuit de l’Ange avec %s comme victime',
+    (victim) => {
+      TestBed.configureTestingModule({ providers: [provideRouter([])] });
+      const game = createGameFixture(['ange', 'loup-garou', ...Array(5).fill('simple-villageois')])
+        .componentInstance;
 
-    expect(game.phase()).toBe('finished');
-    expect(game.winnerMessage()).toContain('L’Ange remporte la partie');
-  });
+      voteFor(game, 'Joueur 3');
+      expect(game.roleFor('Joueur 1').id).toBe('ange');
+      game.beginNextNight();
+      expect(game.nightNumber()).toBe(1);
+
+      game.startNight();
+      game.openCall('loups');
+      game.toggleTarget(victim);
+      game.confirmCall();
+      game.goToMorning();
+
+      if (victim === 'Joueur 1') {
+        expect(game.phase()).toBe('finished');
+        expect(game.winnerMessage()).toContain('L’Ange remporte la partie');
+      } else {
+        expect(game.phase()).toBe('morning');
+        expect(game.roleFor('Joueur 1').id).toBe('simple-villageois');
+      }
+    },
+  );
 
   it('déclenche le tir du Chasseur lorsqu’il est tué par les Loups-Garous', async () => {
     await TestBed.configureTestingModule({ imports: [GamePlay], providers: [provideRouter([])] }).compileComponents();
@@ -157,6 +334,90 @@ describe('GamePlay', () => {
 
     expect(game.phase()).toBe('hunter-shot');
     expect(game.pendingHunter()).toBe('Joueur 1');
+  });
+
+  it('déclenche aussi le tir du Chasseur empoisonné dès la première nuit', () => {
+    TestBed.configureTestingModule({ providers: [provideRouter([])] });
+    const game = createGameFixture(['loup-garou', 'sorciere', 'chasseur', ...Array(4).fill('simple-villageois')])
+      .componentInstance;
+
+    game.startNight();
+    game.openCall('loups');
+    game.toggleTarget('Joueur 4');
+    game.confirmCall();
+    game.openCall('sorciere');
+    game.enterWitchKillMode();
+    game.toggleTarget('Joueur 3');
+    game.confirmCall();
+    game.goToMorning();
+
+    expect(game.phase()).toBe('hunter-shot');
+    expect(game.pendingHunter()).toBe('Joueur 3');
+  });
+
+  it('reprend la chaîne après la succession du capitaine puis après le tir du Chasseur', async () => {
+    await TestBed.configureTestingModule({
+      imports: [GamePlay],
+      providers: [provideRouter([])],
+    }).compileComponents();
+    const game = createGame([
+      'simple-villageois', 'chasseur', 'loup-garou', ...Array(4).fill('simple-villageois'),
+    ]);
+    game.captain.set('Joueur 1');
+    game.lovers.set(['Joueur 1', 'Joueur 2']);
+
+    game.startNight();
+    game.openCall('loups');
+    game.toggleTarget('Joueur 1');
+    game.confirmCall();
+    game.goToMorning();
+
+    expect(game.phase()).toBe('captain-successor');
+    expect(game.deadNames()).toEqual(['Joueur 1']);
+
+    game.chooseSuccessor('Joueur 4');
+
+    expect(game.captain()).toBe('Joueur 4');
+    expect(game.phase()).toBe('hunter-shot');
+    expect(game.pendingHunter()).toBe('Joueur 2');
+    expect(game.deadNames()).toEqual(['Joueur 1', 'Joueur 2']);
+
+    game.shootWithHunter('Joueur 5');
+
+    expect(game.pendingHunter()).toBeNull();
+    expect(game.deadNames()).toEqual(['Joueur 1', 'Joueur 2', 'Joueur 5']);
+    expect(game.phase()).toBe('morning');
+  });
+
+  it('élimine le loup désigné par le Chevalier à la nuit suivante', async () => {
+    await TestBed.configureTestingModule({
+      imports: [GamePlay],
+      providers: [provideRouter([])],
+    }).compileComponents();
+    const game = createGame([
+      'chevalier-epee-rouillee', 'simple-villageois', 'loup-garou', 'loup-garou',
+      ...Array(4).fill('simple-villageois'),
+    ]);
+
+    game.startNight();
+    game.openCall('loups');
+    game.toggleTarget('Joueur 1');
+    game.confirmCall();
+    game.goToMorning();
+
+    expect(game.deadNames()).toEqual(['Joueur 1']);
+    expect(game.infectedNames()).toEqual(['Joueur 3']);
+
+    game.beginNextNight();
+    game.startNight();
+    game.openCall('loups');
+    game.toggleTarget('Joueur 5');
+    game.confirmCall();
+    game.goToMorning();
+
+    expect(game.deadNames()).toEqual(['Joueur 1', 'Joueur 3', 'Joueur 5']);
+    expect(game.aliveNames()).toContain('Joueur 4');
+    expect(game.phase()).toBe('morning');
   });
 
   it('permet au MJ d’ouvrir le récapitulatif des rôles pendant un appel nocturne', async () => {
@@ -265,18 +526,179 @@ describe('GamePlay', () => {
   });
 
   it.each([
-    ['renard', 'foxPowerLost'],
-    ['infect-pere-des-loups', 'infectionUsed'],
-  ])('réactive le pouvoir consommable récupéré (%s)', async (roleId, stateName) => {
+    ['renard', false],
+    ['infect-pere-des-loups', true],
+  ])('respecte la disponibilité du pouvoir repris par la Servante (%s)', async (roleId, powerUsed) => {
     await TestBed.configureTestingModule({ imports: [GamePlay], providers: [provideRouter([])] }).compileComponents();
     const game = createGame(['servante-devouee', roleId, 'loup-garou', 'loup-garou', ...Array(5).fill('simple-villageois')]);
-    if (stateName === 'foxPowerLost') game.foxPowerLost.set(true);
-    if (stateName === 'infectionUsed') game.infectionUsed.set(true);
+    const consumed = roleId === 'renard' ? game.foxPowerLost : game.infectionUsed;
+    consumed.set(true);
 
     voteFor(game, 'Joueur 2');
     game.takeServanteRole();
 
-    expect(stateName === 'foxPowerLost' ? game.foxPowerLost() : game.infectionUsed()).toBe(false);
+    expect(consumed()).toBe(powerUsed);
+  });
+
+  it('rappelle l’Infect Père après un refus puis cesse de l’appeler après une infection', async () => {
+    await TestBed.configureTestingModule({ imports: [GamePlay], providers: [provideRouter([])] }).compileComponents();
+    const fixture = createGameFixture(['infect-pere-des-loups', 'loup-garou', ...Array(7).fill('simple-villageois')], [], 2);
+    const game = fixture.componentInstance;
+    const screen = fixture.nativeElement as HTMLElement;
+    const infectId = 'infect-pere-des-loups';
+    const chooseWolfVictim = (name: string) => {
+      game.openCall('loups');
+      game.toggleTarget(name);
+      game.confirmCall();
+    };
+
+    game.startNight();
+    expect(game.remainingCalls().map(({ id }) => id)).toEqual(['loups']);
+    chooseWolfVictim('Joueur 3');
+    expect(game.remainingCalls().map(({ id }) => id)).toEqual([infectId]);
+    game.openCall(infectId);
+    game.confirmCall();
+    expect(game.infectionUsed()).toBe(false);
+    fixture.detectChanges();
+    expect(screen.textContent).not.toContain('Touche discrètement');
+    game.goToMorning();
+    expect(game.aliveNames()).not.toContain('Joueur 3');
+
+    game.beginNextNight();
+    game.startNight();
+    expect(game.remainingCalls().map(({ id }) => id)).toEqual(['loups']);
+    chooseWolfVictim('Joueur 4');
+    expect(game.remainingCalls().map(({ id }) => id)).toEqual([infectId]);
+    game.openCall(infectId);
+    game.infectVictim();
+    expect(game.calledIds()).toContain(infectId);
+    expect(game.infectionUsed()).toBe(true);
+    fixture.detectChanges();
+    expect(screen.querySelector('[role="status"]')?.textContent).toContain(
+      'Touche discrètement Joueur 4 pour lui signaler son infection.',
+    );
+    game.goToMorning();
+    expect(game.wolfAlignedNames()).toContain('Joueur 4');
+    fixture.detectChanges();
+    expect(screen.textContent).not.toContain('Touche discrètement');
+
+    game.beginNextNight();
+    game.startNight();
+    chooseWolfVictim('Joueur 5');
+    expect(game.remainingCalls()).toEqual([]);
+    game.openCall(infectId);
+    game.infectVictim();
+    expect(game.victimInfected()).toBe(false);
+    game.goToMorning();
+    expect(game.aliveNames()).not.toContain('Joueur 5');
+  });
+
+  it('garde l’appel du Juge ouvert tant que son signe est vide', async () => {
+    await TestBed.configureTestingModule({
+      imports: [GamePlay],
+      providers: [provideRouter([])],
+    }).compileComponents();
+    const game = createGame(['juge-begue', 'loup-garou', 'simple-villageois']);
+    game.nightNumber.set(1);
+    game.startNight();
+    game.openCall('juge-begue');
+    game.setJesterSign('   ');
+    game.confirmCall();
+
+    expect(game.canConfirmCall()).toBe(false);
+    expect(game.activeCallId()).toBe('juge-begue');
+    expect(game.jesterSignSet()).toBe(false);
+
+    game.setJesterSign('Toucher son nez');
+    game.confirmCall();
+
+    expect(game.jesterSignSet()).toBe(true);
+    expect(game.calledIds()).toContain('juge-begue');
+    expect(game.activeCallId()).toBeNull();
+  });
+
+  it('attend le choix du Chien-Loup avant de l’ajouter au camp des loups', async () => {
+    await TestBed.configureTestingModule({
+      imports: [GamePlay],
+      providers: [provideRouter([])],
+    }).compileComponents();
+    const game = createGame(['chien-loup', 'simple-villageois', 'simple-villageois']);
+    game.nightNumber.set(1);
+    game.startNight();
+    game.openCall('chien-loup');
+    game.confirmCall();
+
+    expect(game.roleFor('Joueur 1').id).toBe('chien-loup');
+    expect(game.activeCallId()).toBe('chien-loup');
+
+    game.chooseDogWolfCamp('loup');
+    game.confirmCall();
+
+    expect(game.roleFor('Joueur 1').id).toBe('loup-garou');
+    expect(game.remainingCalls().map(({ id }) => id)).toContain('loups');
+  });
+
+  it('attend la révélation du Renard emprunté sans faire perdre son pouvoir au vrai Renard', async () => {
+    await TestBed.configureTestingModule({
+      imports: [GamePlay],
+      providers: [provideRouter([])],
+    }).compileComponents();
+    const game = createGame(
+      ['comedien', 'renard', 'simple-villageois', 'loup-garou'],
+      ['renard'],
+    );
+    game.startNight();
+    game.openCall('comedien');
+    game.selectReserve('renard');
+    game.confirmCall();
+    game.openCall('comedien-pouvoir');
+    game.toggleTarget('Joueur 2');
+    game.toggleFoxNeighbor('Joueur 1');
+    game.toggleFoxNeighbor('Joueur 3');
+    game.confirmCall();
+
+    expect(game.canConfirmCall()).toBe(true);
+    expect(game.activeCallId()).toBe('comedien-pouvoir');
+    expect(game.calledIds()).toEqual(['comedien']);
+
+    game.revealFoxResult();
+    game.confirmCall();
+
+    expect(game.foxFoundWolf()).toBe(false);
+    expect(game.foxPowerLost()).toBe(false);
+    expect(game.nightActionMessage()).toContain('le Comédien');
+    expect(game.calledIds()).toEqual(['comedien', 'comedien-pouvoir']);
+    expect(game.remainingCalls().map(({ id }) => id)).toContain('renard');
+  });
+
+  it('permet au Comédien d’emprunter la potion de la Sorcière dès la première nuit', async () => {
+    await TestBed.configureTestingModule({ imports: [GamePlay], providers: [provideRouter([])] }).compileComponents();
+    const game = createGame(['comedien', 'simple-villageois', 'loup-garou'], ['sorciere', 'voyante']);
+    game.nightNumber.set(1);
+    game.startNight();
+    game.openCall('comedien');
+
+    expect(game.selectableReserveCards().map(({ id }) => id)).toEqual(['sorciere', 'voyante']);
+    game.selectReserve('sorciere');
+    game.confirmCall();
+    expect(game.comedianRolesUsed()).toEqual(['sorciere']);
+    expect(game.calls().some(({ id }) => id === 'comedien-pouvoir')).toBe(false);
+
+    game.openCall('loups');
+    game.toggleTarget('Joueur 2');
+    game.confirmCall();
+    game.openCall('comedien-pouvoir');
+    expect(game.currentCall()?.action).toBe('witch');
+
+    game.markVictimSaved();
+    game.doNothingAsWitch();
+    game.goToMorning();
+    expect(game.deadNames()).toEqual([]);
+
+    game.beginNextNight();
+    game.startNight();
+    game.openCall('comedien');
+    expect(game.selectableReserveCards().map(({ id }) => id)).toEqual(['voyante']);
   });
 
   it('réactive le tir d’un Chasseur récupéré', async () => {
@@ -419,6 +841,7 @@ describe('GamePlay', () => {
     session.setDraft(assignments.length, assignments.map(({ role }) => role));
     session.setPlayerAssignments(assignments);
     const game = TestBed.createComponent(GamePlay).componentInstance;
+    game.nightNumber.set(2);
 
     game.startNight();
     game.openCall('loups');
@@ -457,6 +880,7 @@ describe('GamePlay', () => {
     session.setPlayerAssignments(assignments);
     const fixture = TestBed.createComponent(GamePlay);
     const game = fixture.componentInstance;
+    game.nightNumber.set(2);
 
     game.startNight();
     game.openCall('loups');
@@ -537,19 +961,27 @@ describe('GamePlay', () => {
     expect(game.infoMessage()).toContain('grogne');
   });
 
-  it('ne consomme pas le premier vote de l’Ange quand le premier tour finit à égalité', async () => {
-    await TestBed.configureTestingModule({ imports: [GamePlay], providers: [provideRouter([])] }).compileComponents();
-    const game = createGame(['ange', 'loup-garou', 'loup-garou', 'simple-villageois']);
-    game.nightNumber.set(1);
-    game.goToVillageVote();
-    for (const target of game.aliveNames()) game.recordVillageVote(target);
-    game.finishVillageVote(); // départage demandé
-    for (const target of game.aliveNames()) game.recordVillageVote(target);
-    game.finishVillageVote();
+  it('autorise le second vote du Juge dès le premier jour après avoir choisi son signe', () => {
+    TestBed.configureTestingModule({ providers: [provideRouter([])] });
+    const game = createGameFixture(['juge-begue', 'loup-garou', ...Array(4).fill('simple-villageois')])
+      .componentInstance;
+
+    game.startNight();
+    game.openCall('juge-begue');
+    game.setJesterSign('Clin d’œil');
+    game.confirmCall();
+    game.openCall('loups');
+    game.toggleTarget('Joueur 3');
+    game.confirmCall();
+    game.goToMorning();
+    voteFor(game, 'Joueur 4');
 
     expect(game.phase()).toBe('result');
-    expect(game.firstVillageVoteDone()).toBe(false);
-    expect(game.roleFor('Joueur 1').id).toBe('ange');
-    expect(game.resultMessage()).toContain('Première manche sans élimination');
+    expect(game.canRequestSecondVote()).toBe(true);
+    game.startJudgeSecondVote();
+    expect(game.phase()).toBe('vote');
+    expect(game.secondVoteUsed()).toBe(true);
+    expect(game.villageBallots()).toBe(0);
+    expect(game.deadNames()).toEqual(['Joueur 3', 'Joueur 4']);
   });
 });

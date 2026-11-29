@@ -1,5 +1,20 @@
 import { Injectable, signal } from '@angular/core';
 import { Role, RoleTeam } from '../../models /role.model';
+import { createThiefReserve, type CompositionStyle } from './composition-engine';
+
+type PlayerAssignment = { name: string; role: Role; cardIndex: number };
+
+export interface GameSessionSnapshot {
+  playerCount: number;
+  compositionStyle: CompositionStyle;
+  roles: Role[];
+  reserveCards: Role[];
+  compositionNotes: string[];
+  compositionChosen: boolean;
+  playerAssignments: PlayerAssignment[];
+  distributionStarted: boolean;
+  isManualComposition: boolean;
+}
 
 export function interleaveRolesByTeam(roles: Role[], random: () => number = Math.random): Role[] {
   const teams: RoleTeam[] = ['village', 'loup', 'ambigu', 'solitaire'];
@@ -35,18 +50,22 @@ function shuffle<T>(items: T[], random: () => number): T[] {
 @Injectable({ providedIn: 'root' })
 export class GameSession {
   readonly playerCount = signal(13);
-  readonly compositionStyle = signal<'decouverte' | 'equilibree' | 'experte'>('equilibree');
+  readonly compositionStyle = signal<CompositionStyle>('equilibree');
   readonly roles = signal<Role[]>([]);
   readonly reserveCards = signal<Role[]>([]);
   readonly compositionNotes = signal<string[]>([]);
   readonly compositionChosen = signal(false);
-  readonly playerAssignments = signal<Array<{ name: string; role: Role; cardIndex: number }>>([]);
+  readonly playerAssignments = signal<PlayerAssignment[]>([]);
+  private readonly startedDistribution = signal(false);
+  readonly distributionStarted = this.startedDistribution.asReadonly();
+  private readonly manualComposition = signal(false);
+  readonly isManualComposition = this.manualComposition.asReadonly();
 
   setDraft(
     playerCount: number,
     roles: Role[],
     reserveCards: Role[] = [],
-    style: 'decouverte' | 'equilibree' | 'experte' = this.compositionStyle(),
+    style: CompositionStyle = this.compositionStyle(),
     notes: string[] = this.compositionNotes(),
   ): void {
     this.playerCount.set(playerCount);
@@ -56,18 +75,64 @@ export class GameSession {
     this.compositionNotes.set([...notes]);
     this.compositionChosen.set(false);
     this.playerAssignments.set([]);
+    this.startedDistribution.set(false);
+    this.manualComposition.set(false);
+  }
+
+  chooseManualComposition(roles: Role[]): void {
+    if (this.distributionStarted() && this.isManualComposition() && this.hasSameRoles(roles)) return;
+    const reserveCards = roles.some((role) => role.id === 'voleur') ? createThiefReserve() : [];
+    this.setDraft(this.playerCount(), roles, reserveCards, this.compositionStyle(), []);
+    this.manualComposition.set(true);
+    this.chooseDraft();
+  }
+
+  private hasSameRoles(roles: Role[]): boolean {
+    const current = this.roles().map(({ id }) => id).sort();
+    const selected = roles.map(({ id }) => id).sort();
+    return current.length === selected.length && current.every((id, index) => id === selected[index]);
   }
 
   chooseDraft(): void {
     this.compositionChosen.set(true);
   }
 
-  setDistributionOrder(roles: Role[]): void {
-    this.roles.set([...roles]);
+  startDistribution(): void {
+    if (this.distributionStarted() || !this.roles().length) return;
+    this.roles.set(interleaveRolesByTeam(this.roles()));
     this.playerAssignments.set([]);
+    this.startedDistribution.set(true);
   }
 
-  setPlayerAssignments(assignments: Array<{ name: string; role: Role; cardIndex: number }>): void {
+  setPlayerAssignments(assignments: PlayerAssignment[]): void {
     this.playerAssignments.set([...assignments]);
+  }
+
+  snapshot(): GameSessionSnapshot {
+    return {
+      playerCount: this.playerCount(),
+      compositionStyle: this.compositionStyle(),
+      roles: this.roles(),
+      reserveCards: this.reserveCards(),
+      compositionNotes: this.compositionNotes(),
+      compositionChosen: this.compositionChosen(),
+      playerAssignments: this.playerAssignments(),
+      distributionStarted: this.distributionStarted(),
+      isManualComposition: this.isManualComposition(),
+    };
+  }
+
+  restore(snapshot: GameSessionSnapshot): void {
+    this.setDraft(
+      snapshot.playerCount,
+      snapshot.roles,
+      snapshot.reserveCards,
+      snapshot.compositionStyle,
+      snapshot.compositionNotes,
+    );
+    this.compositionChosen.set(snapshot.compositionChosen);
+    this.setPlayerAssignments(snapshot.playerAssignments);
+    this.startedDistribution.set(snapshot.distributionStarted);
+    this.manualComposition.set(snapshot.isManualComposition);
   }
 }

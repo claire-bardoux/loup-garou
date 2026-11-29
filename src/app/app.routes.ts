@@ -13,7 +13,7 @@ export const routes: Routes = [
     component: Home
   },
   {
-    path: 'role-library',
+    path: 'game-setup/composition',
     component: RoleLibrary
   },
   {

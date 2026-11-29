@@ -1,13 +1,15 @@
 <div class="home-screen">
-  <a class="library-link" routerLink="/role-library" aria-label="Ouvrir la bibliothèque des rôles">
-    <img src="/assets/images/open-book.png" alt="" aria-hidden="true" />
-    <span>Bibliothèque de rôles</span>
-  </a>
-
   <section class="home-content" aria-labelledby="home-title">
     <h1 id="home-title">Le<br />Grimoire</h1>
-    <a class="create-game-button" routerLink="/game-setup">
-      Créer une partie
-    </a>
+    <div class="home-actions">
+      @if (canResume()) {
+        <a class="resume-game-button" routerLink="/game-play" [state]="{ resumeGame: true }">
+          Reprendre la partie
+        </a>
+      }
+      <a class="create-game-button" [class.secondary]="canResume()" routerLink="/game-setup">
+        Créer une partie
+      </a>
+    </div>
   </section>
 </div>

@@ -15,11 +15,11 @@ describe('App', () => {
     expect(app).toBeTruthy();
   });
 
-  it('should render the shared navigation', async () => {
+  it('renders the active screen without a shared library link', async () => {
     const fixture = TestBed.createComponent(App);
     await fixture.whenStable();
     const compiled = fixture.nativeElement as HTMLElement;
-    expect(compiled.querySelector('app-header')).toBeTruthy();
+    expect(compiled.querySelector('a[href="/role-library"]')).toBeNull();
     expect(compiled.querySelector('router-outlet')).toBeTruthy();
   });
 });

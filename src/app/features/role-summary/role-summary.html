@@ -1,28 +1,23 @@
 <div class="summary-screen">
   <header class="summary-header">
-    <a routerLink="/game-setup" class="back-button" aria-label="Retour au paramétrage">←</a>
+    <button type="button" appBack="/game-setup" class="back-button" aria-label="Retour à l’écran précédent">←</button>
     <h1>Résumé</h1>
-    <a routerLink="/role-library" class="library-button" aria-label="Ouvrir la bibliothèque des rôles">
-      <span aria-hidden="true">▤</span>
-    </a>
   </header>
 
   @if (!distributionStarted()) {
     <div class="player-total">{{ playerCount() }} joueurs</div>
-  } @else {
+  } @else if (!distributionComplete()) {
     <section class="distribution" aria-live="polite">
       <h2>Joueur n°{{ nextPlayerNumber() }}, choisis ta carte !</h2>
       <p>Le téléphone passe entre les mains des joueurs. Choisis une carte pour découvrir ton rôle.</p>
-      @if (!distributionComplete()) {
-        <div class="card-grid" aria-label="Cartes disponibles">
-          @for (card of cards(); track card.index) {
-            <button type="button" class="hidden-card" (click)="chooseCard(card.index)"
-              [attr.aria-label]="'Choisir une carte, numéro ' + (card.index + 1)">
-              <span aria-hidden="true">✦</span>
-            </button>
-          }
-        </div>
-      }
+      <div class="card-grid" aria-label="Cartes disponibles">
+        @for (card of cards(); track card.index) {
+          <button type="button" class="hidden-card" (click)="chooseCard(card.index)"
+            [attr.aria-label]="'Choisir une carte, numéro ' + (card.index + 1)">
+            <span aria-hidden="true">✦</span>
+          </button>
+        }
+      </div>
     </section>
   }
 
@@ -71,7 +66,7 @@
         <h2 id="new-player-title">Nouveau joueur</h2>
         <label for="player-name">Nom du joueur</label>
         <input id="player-name" type="text" placeholder="Nom du joueur" [value]="playerName()"
-          (input)="playerName.set($any($event.target).value)" (keydown.enter)="revealRole()" autofocus />
+          (input)="setPlayerName($any($event.target).value)" (keydown.enter)="revealRole()" autofocus />
         <button type="button" class="reveal-button" (click)="revealRole()" [disabled]="!playerName().trim()">Découvrir le rôle</button>
       </section>
     </div>
@@ -100,6 +95,9 @@
         <h2 id="completion-title">La partie va commencer</h2>
         <p>Rends le téléphone au Maître du Jeu.</p>
         <button type="button" class="modal-secondary" (click)="openPlayerRoles()">Voir la liste des rôles par joueur</button>
+        @if (hasSavedGame()) {
+          <p>Le démarrage de cette partie remplacera la sauvegarde en cours.</p>
+        }
         <button type="button" class="reveal-button" (click)="startGame()">Démarrer la partie</button>
       </section>
     </div>

@@ -22,12 +22,10 @@ describe('Home', () => {
     expect(component).toBeTruthy();
   });
 
-  it('affiche l’icône du livre et les deux actions principales', () => {
-    const libraryLink = fixture.nativeElement.querySelector('.library-link') as HTMLAnchorElement;
+  it('propose de créer une partie sans lien vers la bibliothèque', () => {
     const createButton = fixture.nativeElement.querySelector('.create-game-button') as HTMLAnchorElement;
 
-    expect(libraryLink.querySelector('img')?.getAttribute('src')).toBe('/assets/images/open-book.png');
-    expect(libraryLink.textContent).toContain('Bibliothèque de rôles');
+    expect(fixture.nativeElement.querySelector('a[href="/role-library"]')).toBeNull();
     expect(createButton.textContent).toContain('Créer une partie');
     expect(createButton.textContent).not.toContain('→');
   });

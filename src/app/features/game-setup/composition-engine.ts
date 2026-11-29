@@ -47,6 +47,10 @@ const ROLE_BY_ID = new Map(ROLES.map((role) => [role.id, role]));
 const SIMPLE_VILLAGER = ROLE_BY_ID.get('simple-villageois')!;
 const BASIC_WOLF = ROLE_BY_ID.get('loup-garou')!;
 
+export function createThiefReserve(): Role[] {
+  return [SIMPLE_VILLAGER, SIMPLE_VILLAGER];
+}
+
 /**
  * The classic distribution follows the published Thiercelieux table for 8–18
  * players. Values below 8 and above 18 extend that curve for this app's range.
@@ -125,7 +129,7 @@ export function composeGame(
 
     if (profile.reserve) {
       if (role.id === 'voleur') {
-        reserveCards.push(SIMPLE_VILLAGER, SIMPLE_VILLAGER);
+        reserveCards.push(...createThiefReserve());
       } else {
         const reservePool = shuffle(
           ROLES.filter((candidate) => candidate.team === 'village'

@@ -1,3 +1,4 @@
+import { Header } from '../../layout/header/header';
 import { Component, computed, inject } from '@angular/core';
 import { ActivatedRoute } from '@angular/router';
 import { toSignal } from '@angular/core/rxjs-interop';
@@ -9,7 +10,7 @@ import { RoleCard } from '../../shared/components/role-card/role-card';
 
 @Component({
   selector: 'app-role-detail',
-  imports: [TeamBadge, RoleCard],
+  imports: [TeamBadge, RoleCard, Header],
   templateUrl: './role-detail.html',
   styleUrl: './role-detail.css',
 })

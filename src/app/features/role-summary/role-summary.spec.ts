@@ -72,6 +72,41 @@ describe('RoleSummary', () => {
     expect(fixture.nativeElement.querySelector('#completion-title')?.textContent).toContain('La partie va commencer');
   });
 
+  it('restaure le paquet, une attribution précédente et la saisie du joueur suivant', () => {
+    TestBed.configureTestingModule({ imports: [RoleSummary], providers: [provideRouter([])] });
+    const session = TestBed.inject(GameSession);
+    const villagers = ROLES.find(({ id }) => id === 'simple-villageois')!;
+    const wolf = ROLES.find(({ id }) => id === 'loup-garou')!;
+    session.setDraft(5, [villagers, villagers, wolf, villagers, villagers]);
+
+    const fixture = TestBed.createComponent(RoleSummary);
+    const summary = fixture.componentInstance;
+    summary.continue();
+    const deck = session.roles();
+    summary.chooseCard(3);
+    summary.setPlayerName('Alice');
+    summary.revealRole();
+    summary.closeReveal();
+    summary.chooseCard(1);
+    summary.setPlayerName('Bo');
+    fixture.destroy();
+    session.setDraft(13, []);
+
+    const restored = TestBed.createComponent(RoleSummary).componentInstance;
+    expect(restored.distributionStarted()).toBe(true);
+    expect(restored.nextPlayerNumber()).toBe(2);
+    expect(session.roles()).toEqual(deck);
+    expect(restored.assignments()).toEqual([{ name: 'Alice', role: deck[3], cardIndex: 3 }]);
+    expect(restored.revealedAssignment()).toBeNull();
+    expect(restored.selectedCard()).toBe(1);
+    expect(restored.playerName()).toBe('Bo');
+
+    restored.setPlayerName('Bob');
+    restored.revealRole();
+    expect(restored.revealedAssignment()).toEqual({ name: 'Bob', role: deck[1], cardIndex: 1 });
+    expect(restored.cards().map(({ index }) => index)).toEqual([0, 2, 4]);
+  });
+
   it('mélange les équipes au lancement de la distribution sans perdre de cartes', async () => {
     await TestBed.configureTestingModule({ imports: [RoleSummary], providers: [provideRouter([])] }).compileComponents();
     const session = TestBed.inject(GameSession);

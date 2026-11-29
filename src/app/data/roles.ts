@@ -507,7 +507,7 @@ export const ROLES: Role[] = [
 
       'L’Ange est un rôle solitaire.',
 
-      'Il cherche à se faire éliminer par le village dès le premier vote.'
+      'Son objectif est d’être éliminé pendant le vote d’ouverture ou la première nuit.'
 
     ],
 
@@ -515,7 +515,7 @@ export const ROLES: Role[] = [
 
       'L’Ange appartient au camp des solitaires.',
 
-      'Il gagne s’il réussit à se faire éliminer par les villageois lors du premier débat.',
+      'Il gagne s’il est éliminé au premier tour.',
 
       'S’il échoue, il devient un simple villageois.'
 
@@ -523,11 +523,11 @@ export const ROLES: Role[] = [
 
     howToPlay: [
 
-      'Lors du débat suivant la première nuit, l’Ange tente de convaincre le village de voter contre lui.',
+      'Le village débat et vote avant de commencer la première nuit.',
 
-      'S’il est éliminé lors de ce premier vote, il remporte la partie selon les règles classiques.',
+      'L’Ange remporte la partie si le village vote contre lui ou s’il meurt durant la première nuit.',
 
-      'S’il survit, il devient un simple villageois.'
+      'S’il est toujours en vie au matin, il devient un simple villageois.'
 
     ],
 
@@ -1191,7 +1191,7 @@ export const ROLES: Role[] = [
 
       'L’Infect Père des Loups appartient au camp des loups-garous.',
 
-      'Il peut choisir d’infecter la victime des loups au lieu de la laisser mourir.',
+      'Une seule fois par partie, il peut infecter la victime des loups au lieu de la laisser mourir.',
 
       'La victime infectée rejoint alors le camp des loups-garous.',
 
@@ -1201,7 +1201,7 @@ export const ROLES: Role[] = [
 
     howToPlay: [
 
-      'Après le vote des loups, le MJ appelle l’Infect Père des Loups.',
+      'Chaque nuit après le vote des loups, le MJ appelle l’Infect Père des Loups tant que son pouvoir est disponible.',
 
       'Celui-ci décide s’il souhaite infecter la victime.',
 

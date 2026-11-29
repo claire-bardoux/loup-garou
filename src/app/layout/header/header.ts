@@ -1,10 +1,10 @@
 import { Component } from '@angular/core';
-import { RouterLink } from '@angular/router';
+import { BackButton } from '../../shared/back-button';
 
 @Component({
   selector: 'app-header',
   standalone: true,
-  imports: [RouterLink],
+  imports: [BackButton],
   templateUrl: './header.html',
   styleUrl: './header.css',
 })

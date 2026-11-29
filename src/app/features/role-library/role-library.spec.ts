@@ -1,8 +1,8 @@
+import { Location } from '@angular/common';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 
 import { RoleLibrary } from './role-library';
-import { provideRouter } from '@angular/router';
-import { ActivatedRoute, convertToParamMap, Router } from '@angular/router';
+import { provideRouter, Router } from '@angular/router';
 import { ROLES } from '../../data/roles';
 import { GameSession } from '../game-setup/game-session';
 
@@ -14,7 +14,6 @@ describe('RoleLibrary', () => {
     await TestBed.configureTestingModule({
       imports: [RoleLibrary], providers: [
         provideRouter([]),
-        { provide: ActivatedRoute, useValue: { snapshot: { queryParamMap: convertToParamMap({ from: 'game-setup' }) } } },
       ]
     })
     .compileComponents();
@@ -78,6 +77,25 @@ describe('RoleLibrary', () => {
     expect(component.selectedRoleCount()).toBe(0);
   });
 
+  it('enregistre les quantités du brouillon après les ajouts et retraits', () => {
+    const location = TestBed.inject(Location);
+    const roleId = 'simple-villageois';
+    component.session.playerCount.set(5);
+    component.adjustRole(roleId, 1);
+    component.adjustRole(roleId, 1);
+
+    expect(location.getState()).toMatchObject({
+      grimoireManualDraft: { playerCount: 5, counts: { [roleId]: 2 } },
+    });
+    expect(component.session.compositionChosen()).toBe(false);
+
+    component.adjustRole(roleId, -1);
+    component.adjustRole(roleId, -1);
+    expect(location.getState()).toEqual(expect.objectContaining({
+      grimoireManualDraft: { playerCount: 5, style: 'equilibree', counts: {} },
+    }));
+  });
+
   it('enregistre la composition complète et ouvre le résumé', () => {
     component.session.playerCount.set(2);
     const router = TestBed.inject(Router);
@@ -89,6 +107,25 @@ describe('RoleLibrary', () => {
     expect(component.session.roles()).toEqual([ROLES[0], ROLES[0]]);
     expect(component.session.compositionChosen()).toBe(true);
     expect(navigate).toHaveBeenCalledWith(['/role-summary']);
+  });
+
+  it('restaure les cartes collectives validées à la réouverture du sélecteur', () => {
+    const session = component.session;
+    const sisters = ROLES.find((role) => role.id === 'deux-soeurs')!;
+    session.playerCount.set(2);
+    session.chooseManualComposition([sisters, sisters]);
+
+    const reopened = TestBed.createComponent(RoleLibrary).componentInstance;
+    expect(reopened.roleCount(sisters.id)).toBe(2);
+    expect(reopened.remainingRoles()).toBe(0);
+
+    reopened.adjustRole(sisters.id, -1);
+    expect(reopened.roleCount(sisters.id)).toBe(0);
+    expect(session.roles()).toEqual([sisters, sisters]);
+
+    session.setDraft(2, [sisters, sisters]);
+    const afterNewDraft = TestBed.createComponent(RoleLibrary).componentInstance;
+    expect(afterNewDraft.selectedRoleCount()).toBe(0);
   });
 
   it('refuse de valider une composition incomplète', () => {

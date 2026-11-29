@@ -1,61 +1,39 @@
 <main class="library">
+  <header class="builder-header">
+    <button type="button" class="setup-return" appBack="/game-setup"
+      aria-label="Retour à l’écran précédent">←</button>
+    <h1>Créer ma composition</h1>
+    <p>Choisis {{ session.playerCount() }} rôles pour préparer la distribution.</p>
+    <div class="selection-status" aria-live="polite">
+      <strong>{{ selectedRoleCount() }} / {{ session.playerCount() }} rôles</strong>
+      @if (remainingRoles() > 0) { <span>Encore {{ remainingRoles() }} à choisir</span> }
+      @else { <span>Composition complète</span> }
+    </div>
+  </header>
 
-  @if (cameFromGameSetup) {
-    <header class="builder-header">
-      <a class="setup-return" routerLink="/game-setup">← Paramétrage</a>
-      <h1>Créer ma composition</h1>
-      <p>Choisis {{ session.playerCount() }} rôles pour préparer la distribution.</p>
-      <div class="selection-status" aria-live="polite">
-        <strong>{{ selectedRoleCount() }} / {{ session.playerCount() }} rôles</strong>
-        @if (remainingRoles() > 0) { <span>Encore {{ remainingRoles() }} à choisir</span> }
-        @else { <span>Composition complète</span> }
-      </div>
-    </header>
-  }
-
-  <app-search-bar
-     placeholder="Rechercher un rôle"
-    (searchChange)="onSearchChange($event)"
-  />
-
+  <app-search-bar placeholder="Rechercher un rôle" (searchChange)="onSearchChange($event)" />
 
   <app-filter-buttons
-
     [filters]="filters"
-
     [selectedFilter]="selectedFilter()"
-
     (filterChange)="selectFilter($event)"
-
   />
 
-
   <section class="roles-grid">
-
     @for (role of filteredRoles(); track role.id) {
-
-      <app-role-card
-        [role]="role"
-      />
-      @if (cameFromGameSetup) {
-        <div class="role-picker" [attr.aria-label]="'Quantité de ' + role.name">
-          <button type="button" (click)="adjustRole(role.id, -1)" [disabled]="roleCount(role.id) < roleCardCount(role.id)"
-            [attr.aria-label]="roleCardCount(role.id) > 1 ? 'Retirer ' + roleCardCount(role.id) + ' cartes ' + role.name : 'Retirer un ' + role.name">−</button>
-          <output [attr.aria-label]="roleCount(role.id) + ' carte(s) de ' + role.name">{{ roleCount(role.id) }}</output>
-          <button type="button" (click)="adjustRole(role.id, 1)" [disabled]="remainingRoles() < roleCardCount(role.id)"
-            [attr.aria-label]="roleCardCount(role.id) > 1 ? 'Ajouter ' + roleCardCount(role.id) + ' cartes ' + role.name : 'Ajouter un ' + role.name">+</button>
-        </div>
-      }
-
+      <app-role-card [role]="role" />
+      <div class="role-picker" [attr.aria-label]="'Quantité de ' + role.name">
+        <button type="button" (click)="adjustRole(role.id, -1)" [disabled]="roleCount(role.id) < roleCardCount(role.id)"
+          [attr.aria-label]="roleCardCount(role.id) > 1 ? 'Retirer ' + roleCardCount(role.id) + ' cartes ' + role.name : 'Retirer un ' + role.name">−</button>
+        <output [attr.aria-label]="roleCount(role.id) + ' carte(s) de ' + role.name">{{ roleCount(role.id) }}</output>
+        <button type="button" (click)="adjustRole(role.id, 1)" [disabled]="remainingRoles() < roleCardCount(role.id)"
+          [attr.aria-label]="roleCardCount(role.id) > 1 ? 'Ajouter ' + roleCardCount(role.id) + ' cartes ' + role.name : 'Ajouter un ' + role.name">+</button>
+      </div>
     }
-
   </section>
 
-  @if (cameFromGameSetup) {
-    <footer class="builder-footer">
-      <a routerLink="/game-setup">Retour à la proposition</a>
-      <button type="button" (click)="saveComposition()" [disabled]="remainingRoles() !== 0">Valider la composition <span aria-hidden="true">→</span></button>
-    </footer>
-  }
-
+  <footer class="builder-footer">
+    <button class="setup-return" type="button" appBack="/game-setup">Retour à la proposition</button>
+    <button type="button" (click)="saveComposition()" [disabled]="remainingRoles() !== 0">Valider la composition <span aria-hidden="true">→</span></button>
+  </footer>
 </main>

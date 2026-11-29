@@ -1,10 +1,7 @@
 <div class="setup-screen">
   <header class="setup-header">
-    <a class="back-button" routerLink="/" aria-label="Retour à l’accueil">←</a>
+    <button type="button" class="back-button" appBack="/" aria-label="Retour à l’écran précédent">←</button>
     <h1>Paramétrage</h1>
-    <a class="library-button" routerLink="/role-library" [queryParams]="{ from: 'game-setup' }" aria-label="Ouvrir la bibliothèque des rôles">
-      <span aria-hidden="true">▤</span>
-    </a>
   </header>
 
   <section class="player-picker" aria-labelledby="player-heading">
@@ -79,7 +76,7 @@
       <span aria-hidden="true">→</span>
     </a>
   } @else {
-    <a class="manual-button" routerLink="/role-library" [queryParams]="{ from: 'game-setup' }">
+    <a class="manual-button" routerLink="/game-setup/composition">
       <span>Créer ma composition</span>
       <span aria-hidden="true">→</span>
     </a>

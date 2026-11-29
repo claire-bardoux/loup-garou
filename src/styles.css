@@ -6,6 +6,6 @@ html {
   min-height: 100vh;
 }
 
-app-root:has(app-game-setup) > app-header {
+app-root:has(app-game-setup, app-game-play) > app-header {
   display: none;
 }

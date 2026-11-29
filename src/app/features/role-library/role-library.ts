@@ -1,33 +1,48 @@
+import { Location } from '@angular/common';
+import { BackButton } from '../../shared/back-button';
 import { Component, computed, inject, signal } from '@angular/core';
-import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { Router } from '@angular/router';
 
 import { ROLES } from '../../data/roles';
 import { RoleCard } from '../../shared/components/role-card/role-card';
 import { SearchBar } from '../../shared/components/search-bar/search-bar';
 import { FilterButtons } from '../../shared/components/filter-buttons/filter-buttons';
+import type { CompositionStyle } from '../game-setup/composition-engine';
 import { GameSession } from '../game-setup/game-session';
 
 type Filter = 'tous' | 'village' | 'loup' | 'solitaire' | 'ambigu' | 'autres';
 
+interface ManualCompositionDraft {
+  playerCount: number;
+  style: CompositionStyle;
+  counts: Record<string, number>;
+}
+
 @Component({
   selector: 'app-role-library',
-  imports: [RoleCard, SearchBar, FilterButtons, RouterLink],
+  imports: [RoleCard, SearchBar, FilterButtons, BackButton],
   templateUrl: './role-library.html',
   styleUrl: './role-library.scss',
 })
 export class RoleLibrary {
 
-  private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
+  private readonly location = inject(Location);
   readonly session = inject(GameSession);
-  readonly cameFromGameSetup = this.route.snapshot.queryParamMap.get('from') === 'game-setup';
 
   roles = ROLES;
 
   search = signal('');
 
   selectedFilter = signal<Filter>('tous');
-  readonly selectedRoles = signal<Record<string, number>>({});
+  readonly selectedRoles = signal(
+    this.session.isManualComposition()
+      ? this.session.roles().reduce<Record<string, number>>((counts, role) => {
+          counts[role.id] = (counts[role.id] ?? 0) + 1;
+          return counts;
+        }, {})
+      : {},
+  );
   readonly selectedRoleCount = computed(() => Object.values(this.selectedRoles()).reduce((sum, count) => sum + count, 0));
   readonly remainingRoles = computed(() => this.session.playerCount() - this.selectedRoleCount());
 
@@ -61,6 +76,20 @@ export class RoleLibrary {
 
   });
 
+  constructor() {
+    const draft = this.router.currentNavigation()?.extras.state?.['grimoireManualDraft'] as
+      | ManualCompositionDraft
+      | undefined;
+    if (draft) {
+      if (this.session.roles().length === 0) {
+        this.session.playerCount.set(draft.playerCount);
+        this.session.compositionStyle.set(draft.style);
+      }
+      if (draft.playerCount === this.session.playerCount()) this.selectedRoles.set(draft.counts);
+    }
+    this.saveDraft();
+  }
+
   onSearchChange(value: string): void {
     this.search.set(value);
   }
@@ -85,23 +114,33 @@ export class RoleLibrary {
     const adjustment = delta * cards;
     if (adjustment > 0 && this.remainingRoles() < adjustment) return;
     if (adjustment < 0 && current < -adjustment) return;
-    const next = Math.max(0, current + adjustment);
-    this.selectedRoles.update((roles) => {
-      const updated = { ...roles };
-      if (next === 0) delete updated[roleId];
-      else updated[roleId] = next;
-      return updated;
-    });
+    const next = current + adjustment;
+    const counts = { ...this.selectedRoles() };
+    if (next === 0) delete counts[roleId];
+    else counts[roleId] = next;
+    this.selectedRoles.set(counts);
+    this.saveDraft();
   }
 
   saveComposition(): void {
-    if (!this.cameFromGameSetup || this.remainingRoles() !== 0) return;
+    if (this.remainingRoles() !== 0) return;
     const roles = Object.entries(this.selectedRoles()).flatMap(([id, count]) => {
       const role = this.roles.find((item) => item.id === id);
       return role ? Array.from({ length: count }, () => role) : [];
     });
-    this.session.setDraft(this.session.playerCount(), roles, [], this.session.compositionStyle(), []);
-    this.session.chooseDraft();
+    this.session.chooseManualComposition(roles);
     void this.router.navigate(['/role-summary']);
+  }
+
+  private saveDraft(): void {
+    const draft: ManualCompositionDraft = {
+      playerCount: this.session.playerCount(),
+      style: this.session.compositionStyle(),
+      counts: this.selectedRoles(),
+    };
+    this.location.replaceState(this.location.path(true), '', {
+      ...(this.location.getState() as object | null),
+      grimoireManualDraft: draft,
+    });
   }
 }

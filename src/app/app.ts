@@ -1,13 +1,16 @@
-import { Component } from '@angular/core';
-import { Header } from './layout/header/header';
+import { Component, inject } from '@angular/core';
+import { ScreenHistory } from './shared/screen-history';
 import { RouterOutlet } from '@angular/router';
 
 @Component({
   selector: 'app-root',
   standalone: true,
-  imports: [Header, RouterOutlet],
+  imports: [RouterOutlet],
   templateUrl: './app.html',
   styleUrl: './app.css'
 })
 export class App {
+  constructor() {
+    inject(ScreenHistory);
+  }
 }
